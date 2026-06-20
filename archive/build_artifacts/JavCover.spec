@@ -1,7 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
 # NOTE: Update paths below to match your local project directory before building.
 import os
+import platform
 PROJ_DIR = os.path.dirname(os.path.dirname(SPECPATH))  # resolves to project root
+
+# pythonnet/clr_loader are only needed for the Windows EdgeChromium (WebView2)
+# backend. On macOS pywebview uses the native WebKit backend (pyobjc) instead.
+_backend_imports = ['clr_loader', 'pythonnet'] if platform.system() == "Windows" else []
 
 a = Analysis(
     [os.path.join(PROJ_DIR, 'JavCover_WebView.py')],
@@ -11,7 +16,7 @@ a = Analysis(
         (os.path.join(SPECPATH, '..', 'icon.ico'), '.'),
         (os.path.join(PROJ_DIR, 'gui'), 'gui'),
     ],
-    hiddenimports=['rename_movies', 'manual_fix', 'cloudscraper', 'mutagen', 'PIL', 'webview', 'clr_loader', 'pythonnet'],
+    hiddenimports=['rename_movies', 'manual_fix', 'cloudscraper', 'mutagen', 'PIL', 'webview'] + _backend_imports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

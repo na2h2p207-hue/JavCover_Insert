@@ -66,12 +66,40 @@ python rename/rename_movies.py --dir "H:\Videos"
 python rename/manual_fix.py "路径\视频.mp4"
 ```
 
-## 依赖
+## 从源码运行
 
-仅在从源码运行时需要：
+仅在从源码运行时需要。推荐使用项目级虚拟环境（venv），不要装到系统 Python。
+
+**1. 系统依赖：FFmpeg**（命令行工具，非 Python 包，需全局安装）
 
 ```bash
-pip install pywebview pythonnet cloudscraper mutagen Pillow requests
+# macOS
+brew install ffmpeg
+
+# Windows
+winget install Gyan.FFmpeg   # 或手动把 ffmpeg.exe 加入 PATH
+```
+
+**2. Python 依赖：venv + requirements.txt**
+
+```bash
+# macOS / Linux
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# Windows (PowerShell)
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+`requirements.txt` 已用环境标记区分平台：Windows 自动安装 `pythonnet`（EdgeChromium 后端），macOS 自动安装 `pyobjc`（原生 WebKit 后端）。
+
+**3. 运行**
+
+```bash
+python JavCover_WebView.py
 ```
 
 ## 番号格式

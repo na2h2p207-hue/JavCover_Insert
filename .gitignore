@@ -15,6 +15,15 @@ __pycache__/
 desktop.ini
 *.lnk
 nul
+.DS_Store
+
+# Video test files (never commit media)
+*.mp4
+*.mkv
+*.avi
+
+# PyInstaller spec generated in repo root (canonical one lives in archive/build_artifacts/)
+/JavCover.spec
 
 # Design files
 *.pen

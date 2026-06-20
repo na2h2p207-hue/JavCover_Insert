@@ -26,13 +26,28 @@ jobs:
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller pywebview cloudscraper mutagen Pillow requests
+          pip install pyinstaller
+          pip install -r requirements.txt
 
       - name: Build macOS App with PyInstaller
         run: |
+          # rename/*.py are imported dynamically via sys.path, so PyInstaller
+          # can't see them statically. --paths + --hidden-import make it analyze
+          # them and pull their deps (cloudscraper/mutagen/PIL/requests);
+          # without this the frozen app imports nothing and silently does nothing.
           pyinstaller --noconfirm --windowed --name "JavCover" \
+          --icon "archive/icon.icns" \
           --add-data "gui:gui" \
           --add-data "rename:rename" \
+          --paths "rename" \
+          --hidden-import rename_movies \
+          --hidden-import manual_fix \
+          --hidden-import fc2_scraper \
+          --hidden-import faststart \
+          --collect-all cloudscraper \
+          --hidden-import mutagen \
+          --hidden-import PIL.Image \
+          --hidden-import requests \
           JavCover_WebView.py
 
       - name: Package Application as DMG

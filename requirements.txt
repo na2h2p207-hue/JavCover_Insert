@@ -1,0 +1,18 @@
+# Runtime dependencies (only needed when running from source).
+# Install into a project venv:  pip install -r requirements.txt
+#
+# ffmpeg is NOT a Python package — install it at the system level:
+#   macOS:    brew install ffmpeg
+#   Windows:  winget install Gyan.FFmpeg  (or add ffmpeg.exe to PATH)
+
+pywebview
+cloudscraper
+mutagen
+Pillow
+requests
+
+# WebView backend bridge — platform-specific:
+#   Windows uses the EdgeChromium (WebView2) backend via pythonnet
+#   macOS uses the native WebKit backend via pyobjc
+pythonnet; sys_platform == "win32"
+pyobjc; sys_platform == "darwin"

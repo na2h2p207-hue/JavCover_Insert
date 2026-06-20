@@ -4,9 +4,22 @@ import os
 import sys
 import time
 import json
+import platform
 from io import StringIO
+from pathlib import Path
 
 # --- SETUP PATHS ---
+# When launched from Finder/Dock, a macOS .app inherits a minimal PATH that
+# does NOT include Homebrew (/opt/homebrew/bin) or /usr/local/bin, so the
+# bundled ffmpeg subprocess calls would fail with FileNotFoundError. Prepend
+# the common binary dirs so faststart/repair can find ffmpeg.
+if platform.system() == "Darwin":
+    _extra_paths = ["/opt/homebrew/bin", "/usr/local/bin"]
+    _current = os.environ.get("PATH", "")
+    os.environ["PATH"] = os.pathsep.join(
+        _extra_paths + [p for p in _current.split(os.pathsep) if p]
+    )
+
 if getattr(sys, 'frozen', False):
     base_path = sys._MEIPASS
 else:
@@ -16,10 +29,15 @@ rename_dir = os.path.join(base_path, "rename")
 if rename_dir not in sys.path:
     sys.path.insert(0, rename_dir)
 
+_import_error = None
 try:
     import rename_movies
     import manual_fix
 except ImportError as e:
+    # In a frozen build this fires if a dependency (cloudscraper/requests/etc.)
+    # wasn't bundled. Keep the message so the UI can surface it instead of
+    # silently doing nothing.
+    _import_error = str(e)
     print(f"Error importing modules: {e}")
     rename_movies = None
     manual_fix = None
@@ -55,7 +73,23 @@ class Api:
         if self._window: self._window.toggle_fullscreen()
 
     def close(self):
-        if self._window: self._window.destroy()
+        if not self._window:
+            return
+        if platform.system() == "Darwin":
+            # On macOS the JS-API call runs on a worker thread that, after our
+            # handler returns, calls evaluate_js() to send the return value back
+            # to the webview. If we destroy the window immediately the webview is
+            # torn down (windowWillClose_ nulls it) while that evaluate_js is
+            # still waiting on it -> permanent deadlock. Defer destroy() to a
+            # thread with a brief delay so the bridge's return round-trip
+            # completes first. (Windows EdgeChromium doesn't hit this, so it
+            # keeps the original synchronous destroy.)
+            def _deferred_close():
+                time.sleep(0.2)
+                self._window.destroy()
+            threading.Thread(target=_deferred_close, daemon=True).start()
+        else:
+            self._window.destroy()
     
     def select_folder(self):
         if not self._window: return
@@ -96,19 +130,26 @@ class Api:
                 self._window.evaluate_js(f"window.update_progress({i}, {total}, '{safe_msg}', {pct})")
 
             try:
-                if is_javcover and rename_movies:
+                if rename_movies is None or manual_fix is None:
+                    # Core modules failed to import (e.g. a dependency wasn't
+                    # bundled in the frozen app). Surface it instead of the
+                    # window silently reporting "All Done".
+                    print(f"[ERROR] Core modules not loaded; cannot process. "
+                          f"Import error: {_import_error}")
+                elif is_javcover:
                     rename_movies.process_directory(
                         parent, False, target_file=filename,
                         progress_callback=progress_cb,
                         custom_cover_dir=self.cover_save_path
                     )
-                elif not is_javcover and manual_fix:
+                else:
                     # Manual Fix Wrapper
                     def man_cb(pct, msg):
                         progress_cb(0, pct, msg)
                     manual_fix.process_file(f, progress_callback=man_cb)
             except Exception as e:
-                print(f"Error: {e}")
+                import traceback
+                print(f"Error: {e}\n{traceback.format_exc()}")
 
         self._window.evaluate_js(f"window.update_progress({total}, {total}, 'All Done.', 100)")
 
@@ -158,7 +199,7 @@ class BridgeLogger:
 
 if __name__ == '__main__':
     api = Api()
-    
+
     # Redirect Stdout
     sys.stdout = BridgeLogger(api)
     sys.stderr = BridgeLogger(api)
@@ -166,22 +207,30 @@ if __name__ == '__main__':
     # Resolve index.html path
     gui_dir = os.path.join(base_path, "gui")
     index_path = os.path.join(gui_dir, "index.html")
-    # Must use file:// protocol for local file
-    url_path = os.path.abspath(index_path).replace("\\", "/")
-    url = f"file:///{url_path}"
+    # Build a proper file:// URL (handles Windows C:/ and macOS / paths correctly)
+    url = Path(os.path.abspath(index_path)).as_uri()
+
+    # macOS WebKit ignores the CSS -webkit-app-region drag region, so the
+    # frameless window needs pywebview's easy_drag to be movable. On Windows the
+    # CSS region already handles dragging, so leave easy_drag off there to avoid
+    # adding a redundant whole-window drag.
+    easy_drag = platform.system() == "Darwin"
 
     window = webview.create_window(
-        'JavCover', 
-        url, 
+        'JavCover',
+        url,
         js_api=api,
-        width=737, 
-        height=640, 
+        width=737,
+        height=640,
         frameless=True,
+        easy_drag=easy_drag,
         resizable=True,
         min_size=(737, 560),
         background_color='#FFFFFF'
     )
     api.set_window(window)
-    
-    # Enable EasyDrag to drag the window by title bar (defined in CSS with -webkit-app-region: drag)
-    webview.start(debug=False, gui="edgechromium")
+
+    # On Windows use the EdgeChromium (WebView2) backend; on macOS/Linux let
+    # pywebview pick the native backend (Cocoa/WebKit, GTK).
+    gui_backend = "edgechromium" if platform.system() == "Windows" else None
+    webview.start(debug=False, gui=gui_backend)
